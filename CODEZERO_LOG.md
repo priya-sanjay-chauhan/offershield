@@ -24,3 +24,14 @@
 - **What I verified myself:** Reviewed the generated code and found two issues: (1) it returned `true` whenever resolveMx succeeded, without checking the MX list was non-empty; (2) the timeout timer was never cleared. CodeZero then proposed a larger rewrite using AbortController signals; I rejected it as over-complex and replaced the file with a simpler version that returns `records.length > 0` and calls `.unref()` on the timer. I also confirmed it returns `null` (not `false`) on network errors, so a DNS outage never penalises a genuine sender.
 - **Outcome:** Integrated into checkController using Promise.all so the database and DNS lookups run in parallel. Added 5 unit tests for the sender checks (14 tests total, all passing).
 - **Screenshot:** screenshots/codezero-3-dnscheck.png
+
+
+
+
+
+## Activity 4 – Reviewing the README and repository setup
+- **What I asked:** Check whether the README setup and run instructions are complete for someone cloning the repo for the first time, without editing files.
+- **What CodeZero did:** Compared the README against package.json scripts, both `.env.example` files, the config and the test files, and checked which files are tracked by git.
+- **What I verified myself:** CodeZero tried to run `cat server/.env` and `cat client/.env`. The server `.env` contains my MongoDB password, and reading it would send the secret to the AI provider, so I blocked the command and told it to use `.env.example` instead. I confirmed myself that `.env` is listed in `.gitignore` and is not tracked by git, and that the README's run commands match the `dev`, `start` and `test` scripts.
+- **Outcome:** README instructions confirmed; no secrets were exposed to the AI tool or committed to the repository.
+- **Screenshot:** screenshots/codezero-4-readme.png
