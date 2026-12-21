@@ -15,3 +15,12 @@
 - **What I verified myself:** I tested with curl. Sending `{"companyName":"","senderEmail":"bad","offerText":"short"}` returned 400 "Validation failed" with all 3 messages. I also corrected one detail in its answer: it said `stipend` is a required field, but in `Check.js` stipend is optional with `default: 0`. Only companyName, senderEmail and offerText are required.
 - **Outcome:** Confirmed the validation flow works as designed; no code changes needed.
 - **Screenshot:** screenshots/codezero-2-review.png
+
+
+
+## Activity 3 – Building the DNS mail-server check
+- **What I asked:** Create server/src/services/dnsCheck.js using Node's dns.promises.resolveMx, returning true if MX records exist, false for ENOTFOUND/ENODATA, and null for other errors or a timeout. Do not modify any other file.
+- **What CodeZero did:** Read riskEngine.js to match the code style (CommonJS), then created dnsCheck.js after I approved the file write.
+- **What I verified myself:** Reviewed the generated code and found two issues: (1) it returned `true` whenever resolveMx succeeded, without checking the MX list was non-empty; (2) the timeout timer was never cleared. CodeZero then proposed a larger rewrite using AbortController signals; I rejected it as over-complex and replaced the file with a simpler version that returns `records.length > 0` and calls `.unref()` on the timer. I also confirmed it returns `null` (not `false`) on network errors, so a DNS outage never penalises a genuine sender.
+- **Outcome:** Integrated into checkController using Promise.all so the database and DNS lookups run in parallel. Added 5 unit tests for the sender checks (14 tests total, all passing).
+- **Screenshot:** screenshots/codezero-3-dnscheck.png
