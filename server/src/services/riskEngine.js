@@ -1,5 +1,5 @@
 // Pure function: offer details in -> risk score + red flags out.
-// No database or Express here, so it is easy to unit test.
+// No database, network or Express here, so it is easy to unit test.
 
 const FREE_EMAIL_DOMAINS = new Set([
   "gmail.com",
@@ -11,6 +11,60 @@ const FREE_EMAIL_DOMAINS = new Set([
   "protonmail.com",
   "proton.me",
   "icloud.com",
+]);
+
+// Applicant-tracking systems and job portals that send email on behalf of companies
+const HIRING_PLATFORMS = [
+  "myworkday.com",
+  "greenhouse.io",
+  "lever.co",
+  "smartrecruiters.com",
+  "icims.com",
+  "successfactors.com",
+  "naukri.com",
+  "linkedin.com",
+  "internshala.com",
+  "workindia.info",
+  "foundit.in",
+  "indeed.com",
+  "instahyre.com",
+  "unstop.com",
+  "hirist.tech",
+];
+
+const SUSPICIOUS_TLDS = new Set([
+  "xyz",
+  "top",
+  "online",
+  "site",
+  "club",
+  "buzz",
+  "icu",
+  "live",
+  "shop",
+]);
+
+// Words too common in company names to prove a domain belongs to that company
+const GENERIC_WORDS = new Set([
+  "pvt",
+  "ltd",
+  "private",
+  "limited",
+  "llp",
+  "inc",
+  "the",
+  "and",
+  "company",
+  "group",
+  "technologies",
+  "technology",
+  "tech",
+  "solutions",
+  "services",
+  "india",
+  "global",
+  "software",
+  "systems",
 ]);
 
 function getDomain(email = "") {
@@ -27,6 +81,28 @@ function getReportKey(email = "") {
   return FREE_EMAIL_DOMAINS.has(domain)
     ? String(email).toLowerCase().trim()
     : domain;
+}
+
+function isHiringPlatform(domain) {
+  return HIRING_PLATFORMS.some((p) => domain === p || domain.endsWith(`.${p}`));
+}
+
+function getSenderType(domain) {
+  if (!domain) return "Unknown";
+  if (FREE_EMAIL_DOMAINS.has(domain)) return "Personal email";
+  if (isHiringPlatform(domain)) return "Hiring platform";
+  return "Company domain";
+}
+
+// "Acme Technologies" + "acmetech.in" -> true ("acme" is in the domain)
+function domainMatchesCompany(domain, companyName = "") {
+  const words = String(companyName)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !GENERIC_WORDS.has(w));
+  if (words.length === 0) return true; // nothing specific to compare
+  const compactDomain = domain.replace(/[^a-z0-9]/g, "");
+  return words.some((w) => compactDomain.includes(w));
 }
 
 const matchesAny = (text, patterns) => patterns.some((p) => p.test(text));
@@ -51,7 +127,33 @@ const RULES = [
     label: "Sent from a free email address",
     reason:
       "Companies usually hire from their own domain (e.g. hr@company.com), not Gmail or Yahoo.",
-    test: ({ domain }) => FREE_EMAIL_DOMAINS.has(domain),
+    test: ({ senderType }) => senderType === "Personal email",
+  },
+  {
+    id: "NO_MAIL_SERVER",
+    weight: 25,
+    label: "Sender's domain has no mail server",
+    reason:
+      "A DNS check found no MX records, so this domain cannot receive email. Real companies always have one.",
+    test: ({ domainHasMx }) => domainHasMx === false,
+  },
+  {
+    id: "DOMAIN_MISMATCH",
+    weight: 15,
+    label: "Sender's domain doesn't match the company name",
+    reason:
+      "Offers usually come from the company's own domain or a known hiring platform.",
+    test: ({ senderType, domain, companyName }) =>
+      senderType === "Company domain" &&
+      !domainMatchesCompany(domain, companyName),
+  },
+  {
+    id: "SUSPICIOUS_TLD",
+    weight: 10,
+    label: "Unusual domain ending (e.g. .xyz, .online)",
+    reason:
+      "Cheap domain endings are often used for short-lived scam websites.",
+    test: ({ domain }) => SUSPICIOUS_TLDS.has(domain.split(".").pop()),
   },
   {
     id: "URGENCY",
@@ -106,14 +208,21 @@ function getRiskLevel(score) {
 }
 
 function analyzeOffer({
+  companyName = "",
   offerText = "",
   senderEmail = "",
   stipend = 0,
   reportCount = 0,
+  domainHasMx = null,
 } = {}) {
+  const domain = getDomain(senderEmail);
+  const senderType = getSenderType(domain);
   const input = {
     text: String(offerText),
-    domain: getDomain(senderEmail),
+    domain,
+    senderType,
+    companyName,
+    domainHasMx,
     stipend: Number(stipend) || 0,
   };
 
@@ -134,7 +243,15 @@ function analyzeOffer({
     100,
     flags.reduce((sum, f) => sum + f.weight, 0),
   );
-  return { riskScore, riskLevel: getRiskLevel(riskScore), flags };
+  return { riskScore, riskLevel: getRiskLevel(riskScore), senderType, flags };
 }
 
-module.exports = { analyzeOffer, getDomain, getReportKey, getRiskLevel, RULES };
+module.exports = {
+  analyzeOffer,
+  getDomain,
+  getReportKey,
+  getSenderType,
+  domainMatchesCompany,
+  getRiskLevel,
+  RULES,
+};

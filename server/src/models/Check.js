@@ -39,6 +39,7 @@ const checkSchema = new mongoose.Schema(
       enum: ["Low", "Medium", "High"],
       required: true,
     },
+        senderType: { type: String },
     flags: [flagSchema],
   },
   { timestamps: true },

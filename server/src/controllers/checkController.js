@@ -1,6 +1,11 @@
 const Check = require("../models/Check");
 const Report = require("../models/Report");
-const { analyzeOffer, getReportKey } = require("../services/riskEngine");
+const {
+  analyzeOffer,
+  getReportKey,
+  getDomain,
+} = require("../services/riskEngine");
+const { domainHasMailServer } = require("../services/dnsCheck");
 
 const RISK_LEVELS = ["Low", "Medium", "High"];
 
@@ -9,9 +14,21 @@ exports.createCheck = async (req, res) => {
   const { companyName, senderEmail, stipend, offerText } = req.body ?? {};
 
   const key = getReportKey(senderEmail);
-  const reportCount = key ? await Report.countDocuments({ reportKey: key }) : 0;
 
-  const result = analyzeOffer({ offerText, senderEmail, stipend, reportCount });
+  // Run the DB lookup and the DNS lookup in parallel
+  const [reportCount, domainHasMx] = await Promise.all([
+    key ? Report.countDocuments({ reportKey: key }) : 0,
+    domainHasMailServer(getDomain(senderEmail)),
+  ]);
+
+  const result = analyzeOffer({
+    companyName,
+    offerText,
+    senderEmail,
+    stipend,
+    reportCount,
+    domainHasMx,
+  });
   const check = await Check.create({
     companyName,
     senderEmail,

@@ -79,3 +79,53 @@ describe("getReportKey", () => {
     expect(getReportKey("not-an-email")).toBe("");
   });
 });
+
+describe("sender checks", () => {
+  test("domain with no mail server is flagged", () => {
+    const r = analyzeOffer({
+      offerText: GENUINE_TEXT,
+      senderEmail: "hr@fakecareers123.in",
+      domainHasMx: false,
+    });
+    expect(r.flags.map((f) => f.id)).toContain("NO_MAIL_SERVER");
+  });
+
+  test("company name not in sender domain is flagged", () => {
+    const r = analyzeOffer({
+      companyName: "Google",
+      offerText: GENUINE_TEXT,
+      senderEmail: "hr@jobs-hiring.in",
+    });
+    expect(r.flags.map((f) => f.id)).toContain("DOMAIN_MISMATCH");
+  });
+
+  test("matching company domain with mail server stays at 0", () => {
+    const r = analyzeOffer({
+      companyName: "Acme Technologies",
+      offerText: GENUINE_TEXT,
+      senderEmail: "careers@acmetech.in",
+      domainHasMx: true,
+    });
+    expect(r.senderType).toBe("Company domain");
+    expect(r.riskScore).toBe(0);
+  });
+
+  test("known hiring platform is not treated as a mismatch", () => {
+    const r = analyzeOffer({
+      companyName: "Visa",
+      offerText: GENUINE_TEXT,
+      senderEmail: "visa@myworkday.com",
+    });
+    expect(r.senderType).toBe("Hiring platform");
+    expect(r.riskScore).toBe(0);
+  });
+
+  test("suspicious domain ending is flagged", () => {
+    const r = analyzeOffer({
+      companyName: "Infosys",
+      offerText: GENUINE_TEXT,
+      senderEmail: "hr@infosys-careers.xyz",
+    });
+    expect(r.flags.map((f) => f.id)).toContain("SUSPICIOUS_TLD");
+  });
+});
